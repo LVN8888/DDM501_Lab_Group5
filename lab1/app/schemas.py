@@ -1,73 +1,64 @@
 """
 Pydantic schemas for request/response validation.
 
-TODO: Complete the schema definitions below.
+Descriptions and examples declared here are what Swagger shows at /docs.
 """
 
-from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import List
 
+from pydantic import BaseModel, ConfigDict, Field
 
-# =============================================================================
-# TODO 1: Define PredictionRequest schema
-# =============================================================================
-# Requirements:
-# - user_id: string, required, example "196"
-# - movie_id: string, required, example "242"
-#
-# Hint: Use Field(..., example="value") for required fields with examples
 
 class PredictionRequest(BaseModel):
-    """Request schema for prediction endpoint."""
-    # TODO: Define fields here
-    pass
+    """A user-movie pair to predict a rating for."""
 
+    user_id: str = Field(
+        ..., min_length=1, description="User ID in MovieLens 100K", examples=["196"]
+    )
+    movie_id: str = Field(
+        ..., min_length=1, description="Movie ID in MovieLens 100K", examples=["242"]
+    )
 
-# =============================================================================
-# TODO 2: Define PredictionResponse schema
-# =============================================================================
-# Requirements:
-# - user_id: string
-# - movie_id: string
-# - predicted_rating: float (the predicted rating 1.0-5.0)
-# - model_version: string
 
 class PredictionResponse(BaseModel):
-    """Response schema for prediction endpoint."""
-    # TODO: Define fields here
-    pass
+    """Predicted rating for a user-movie pair."""
 
+    # Pydantic reserves the "model_" prefix and warns about model_version without this
+    model_config = ConfigDict(protected_namespaces=())
 
-# =============================================================================
-# TODO 3: Define HealthResponse schema
-# =============================================================================
-# Requirements:
-# - status: string (e.g., "healthy", "unhealthy")
-# - model_loaded: boolean
+    user_id: str = Field(..., description="User ID from the request", examples=["196"])
+    movie_id: str = Field(..., description="Movie ID from the request", examples=["242"])
+    predicted_rating: float = Field(
+        ..., description="Predicted rating, from 1.0 to 5.0", examples=[3.85]
+    )
+    model_version: str = Field(
+        ..., description="Version of the model that made the prediction", examples=["1.0.0"]
+    )
+
 
 class HealthResponse(BaseModel):
-    """Response schema for health check endpoint."""
-    # TODO: Define fields here
-    pass
+    """Health status of the API."""
+
+    model_config = ConfigDict(protected_namespaces=())
+
+    status: str = Field(..., description="'healthy' or 'unhealthy'", examples=["healthy"])
+    model_loaded: bool = Field(
+        ..., description="Whether the model is loaded and ready", examples=[True]
+    )
 
 
-# =============================================================================
-# BONUS: Define BatchPredictionRequest and BatchPredictionResponse
-# =============================================================================
-# For batch predictions (optional)
-
-class PredictionItem(BaseModel):
-    """Single prediction item for batch requests."""
-    user_id: str
-    movie_id: str
+class PredictionItem(PredictionRequest):
+    """Single user-movie pair in a batch request."""
 
 
 class BatchPredictionRequest(BaseModel):
-    """Request schema for batch prediction endpoint."""
-    predictions: List[PredictionItem]
+    """List of user-movie pairs to predict ratings for."""
+
+    predictions: List[PredictionItem] = Field(..., description="Pairs to predict, in order")
 
 
 class BatchPredictionResponse(BaseModel):
-    """Response schema for batch prediction endpoint."""
-    predictions: List[PredictionResponse]
-    total_count: int
+    """Predicted ratings, in the same order as the request."""
+
+    predictions: List[PredictionResponse] = Field(..., description="One result per pair")
+    total_count: int = Field(..., description="Number of results", examples=[1])
