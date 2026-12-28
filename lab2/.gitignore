@@ -45,11 +45,7 @@ data/
 
 # Artifacts
 artifacts/
-*.png
 *.jpg
-
-# Reports
-experiment_report.md
 
 # Temporary
 /tmp/
