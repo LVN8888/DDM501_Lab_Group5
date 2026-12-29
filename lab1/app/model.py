@@ -1,7 +1,5 @@
 """
 ML Model wrapper for movie rating prediction.
-
-TODO: Complete the model loading and prediction functions.
 """
 
 import pickle
@@ -37,82 +35,50 @@ class MovieRatingModel:
         self.model = None
         self._load_model()
     
-    # =========================================================================
-    # TODO 1: Implement _load_model method
-    # =========================================================================
-    # Requirements:
-    # - Load the pickle file from self.model_path
-    # - Store the loaded model in self.model
-    # - Log success message
-    # - Handle FileNotFoundError gracefully
-    #
-    # Hint: Use pickle.load() with 'rb' mode
-    
     def _load_model(self) -> None:
         """Load the trained model from disk."""
-        # TODO: Implement this method
-        # 
-        # try:
-        #     with open(self.model_path, 'rb') as f:
-        #         self.model = ???
-        #     logger.info(f"Model loaded successfully from {self.model_path}")
-        # except FileNotFoundError:
-        #     logger.error(f"Model file not found: {self.model_path}")
-        #     raise
-        pass
-    
-    # =========================================================================
-    # TODO 2: Implement predict method
-    # =========================================================================
-    # Requirements:
-    # - Use self.model.predict(user_id, movie_id) to get prediction
-    # - The prediction object has an 'est' attribute with the estimated rating
-    # - Round the result to 2 decimal places
-    # - Return the predicted rating as a float
-    #
-    # Hint: prediction = self.model.predict(uid, iid); return prediction.est
-    
+        try:
+            with open(self.model_path, "rb") as f:
+                self.model = pickle.load(f)
+            logger.info(f"Model loaded successfully from {self.model_path}")
+        except FileNotFoundError:
+            logger.error(f"Model file not found: {self.model_path}")
+            raise
+        except Exception as e:
+            logger.error(f"Failed to load model from {self.model_path}: {e}")
+            raise
+
     def predict(self, user_id: str, movie_id: str) -> float:
         """
         Predict rating for a single user-movie pair.
-        
+
         Args:
             user_id: User ID (string)
             movie_id: Movie ID (string)
-            
+
         Returns:
             Predicted rating (float between 1.0 and 5.0)
         """
-        # TODO: Implement this method
-        #
-        # prediction = self.model.predict(???, ???)
-        # return round(prediction.???, 2)
-        pass
-    
-    # =========================================================================
-    # TODO 3: Implement predict_batch method
-    # =========================================================================
-    # Requirements:
-    # - Take a list of (user_id, movie_id) tuples
-    # - Return a list of predicted ratings
-    # - Use the predict method for each pair
-    #
-    # Hint: Use list comprehension
-    
+        if not self.is_loaded():
+            raise RuntimeError("Model is not loaded")
+
+        prediction = self.model.predict(user_id, movie_id)
+        return round(float(prediction.est), 2)
+
     def predict_batch(self, pairs: List[Tuple[str, str]]) -> List[float]:
         """
         Predict ratings for multiple user-movie pairs.
-        
+
         Args:
             pairs: List of (user_id, movie_id) tuples
-            
+
         Returns:
             List of predicted ratings
         """
-        # TODO: Implement this method
-        #
-        # return [self.predict(???, ???) for ???, ??? in pairs]
-        pass
+        if not self.is_loaded():
+            raise RuntimeError("Model is not loaded")
+
+        return [self.predict(user_id, movie_id) for user_id, movie_id in pairs]
     
     def is_loaded(self) -> bool:
         """Check if model is loaded."""
