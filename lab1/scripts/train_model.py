@@ -52,7 +52,8 @@ def main():
         n_factors=100,      # Number of latent factors
         n_epochs=20,        # Number of training epochs
         lr_all=0.005,       # Learning rate
-        reg_all=0.02        # Regularization term
+        reg_all=0.02,       # Regularization term
+        random_state=42     # Ensure reproducible results
     )
     
     # Run 5-fold cross-validation
