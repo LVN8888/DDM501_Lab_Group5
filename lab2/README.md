@@ -1,165 +1,164 @@
 # Lab 2: ML Pipeline & Experiment Tracking
 
-## Overview
+Training pipeline for the movie rating model from Lab 1. It trains on MovieLens 100K, records every run in MLflow, registers the best model, and is retrained every week by Airflow.
 
-Build reproducible ML pipelines with MLflow experiment tracking and Airflow workflow orchestration for the movie rating prediction system.
+## How it works
 
+| Stage | Code | What it does |
+|---|---|---|
+| Load data | `pipeline/data_ingestion.py` | Loads MovieLens 100K and splits it 80/20 with a fixed seed |
+| Preprocess | `pipeline/preprocessing.py` | Validates the data and reports its statistics |
+| Train | `pipeline/training.py` | Trains SVD, NMF or KNN, logs the parameters and the model to MLflow |
+| Evaluate | `pipeline/evaluation.py` | Logs RMSE, MAE and plots to the same MLflow run |
+| Register | `pipeline/registry.py` | Registers the run with the lowest RMSE as `movie-rating-model` |
 
-## Project Structure
+`docker compose` starts these services:
+
+| Service | Address | Role |
+|---|---|---|
+| `mlflow` | http://localhost:5000 | Tracking server and model registry |
+| `airflow-webserver` | http://localhost:8080 | Airflow UI |
+| `airflow-scheduler` | – | Schedules the DAG and runs its tasks |
+| `postgres` | – | Airflow database |
+| `airflow-init` | – | Creates the tables and the admin user, then exits |
+
+## Project structure
 
 ```
-ddm501-lab2-starter/
-├── pipeline/
-│   ├── __init__.py
-│   ├── config.py           # Configuration parameters
-│   ├── data_ingestion.py   # Load and split data
-│   ├── preprocessing.py    # Data preprocessing
-│   ├── training.py         # Model training with MLflow (TODO)
-│   ├── evaluation.py       # Model evaluation (TODO)
-│   └── registry.py         # Model registration (TODO)
+lab2/
+├── pipeline/               # The stages above, config.py and run_pipeline.py
 ├── dags/
-│   └── ml_training_dag.py  # Airflow DAG (TODO)
+│   └── ml_training_dag.py  # Weekly Airflow DAG
 ├── experiments/
-│   └── run_experiments.py  # Hyperparameter tuning (TODO)
-├── tests/
-│   ├── __init__.py
-│   └── test_pipeline.py    # Pipeline tests
+│   └── run_experiments.py  # Compares the configurations in pipeline/config.py
 ├── scripts/
-│   └── setup_mlflow.py     # MLflow setup script
-├── docker-compose.yml      # MLflow + Airflow services (TODO)
-├── requirements.txt
-└── README.md
+│   └── setup_mlflow.py     # Checks the connection to MLflow
+├── tests/
+├── docker-compose.yml      # MLflow, Airflow and PostgreSQL
+├── Dockerfile.airflow      # Airflow image with the ML libraries
+├── .env.example            # Template for .env
+└── requirements.txt        # Libraries for running outside Docker
 ```
 
 ## Prerequisites
 
-- Python 3.10+
-- Docker & Docker Compose
-- Lab 1 completed (familiarity with the movie rating model)
+- Docker with Docker Compose v2, and at least 4 GB of memory for Docker
+- Python 3.10, to run the pipeline, the experiments and the tests outside Docker
 
-## Quick Start
+## Setup
 
-### 1. Clone and Setup
+Run every command from the `lab2/` folder.
+
+**1. Create `.env`** with the two Airflow keys. On Windows, use Git Bash.
 
 ```bash
-unzip ddm501-lab2-starter.zip
-cd ddm501-lab2-starter
+cat > .env <<EOF
+AIRFLOW_FERNET_KEY=$(openssl rand -base64 32 | tr '+/' '-_')
+AIRFLOW_SECRET_KEY=$(openssl rand -hex 32)
+EOF
+```
 
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # Linux/Mac
+**2. Start the services.** The first start builds the Airflow image and takes several minutes.
 
-# Install dependencies
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+Wait until `mlflow`, `postgres`, `airflow-webserver` and `airflow-scheduler` are all `healthy`.
+
+**3. Install the Python libraries.**
+
+```bash
+python3.10 -m venv venv
+source venv/bin/activate    # Windows: source venv/Scripts/activate
 pip install -r requirements.txt
 ```
 
-### 2. Start MLflow Server
+## Usage
+
+### Run the pipeline once
 
 ```bash
-# Option 1: Simple UI
-mlflow ui --host 0.0.0.0 --port 5000
-
-# Option 2: With backend store
-mlflow server \
-  --backend-store-uri sqlite:///mlflow.db \
-  --default-artifact-root ./mlruns \
-  --host 0.0.0.0 --port 5000
-```
-
-Access MLflow UI at: http://localhost:5000
-
-### 3. Run Pipeline
-
-```bash
-# Run complete pipeline
 python -m pipeline.run_pipeline
-
-# Or run individual stages
-python -c "from pipeline.data_ingestion import load_data; load_data()"
+python -m pipeline.run_pipeline --model-type nmf --n-factors 50 --n-epochs 50
+python -m pipeline.run_pipeline --register    # also register the best model
 ```
 
-### 4. Start Airflow (Optional)
+The first run asks to download the dataset. Answer `Y`.
+
+### Run the experiments
 
 ```bash
-# Initialize Airflow
-airflow db init
-airflow users create --username admin --password admin \
-  --firstname Admin --lastname User --role Admin --email admin@example.com
-
-# Start services (in separate terminals)
-airflow webserver --port 8080
-airflow scheduler
+python -m experiments.run_experiments
 ```
 
-Access Airflow UI at: http://localhost:8080
+This trains the 9 configurations in `EXPERIMENT_CONFIGS` and writes `experiment_report.md`. To compare the runs, open http://localhost:5000, choose the `movie-rating-prediction` experiment, select the runs and click **Compare**.
 
-### 5. Run with Docker
+### Run the Airflow DAG
+
+1. Open http://localhost:8080 and log in with `admin` / `admin`.
+2. Turn on `movie_rating_training`. Airflow immediately runs it for the past week, then every Sunday at 00:00 UTC.
+3. To run it at any other time, click **Trigger DAG**.
+
+```
+load_data → preprocess_data → train_model → evaluate_model → decide_registration
+    → register_model or skip_registration → cleanup
+```
+
+`decide_registration` registers a model only if the RMSE of the new run is below 1.0. One of the last two branches is therefore always shown as skipped.
+
+The same from the command line:
 
 ```bash
-docker-compose up -d
+docker compose exec airflow-scheduler airflow dags unpause movie_rating_training
+docker compose exec airflow-scheduler airflow dags trigger movie_rating_training
 ```
 
-## TODO Tasks
-
-Complete the following files:
-
-- [ ] `pipeline/training.py` - Implement `train_model()` with MLflow logging
-- [ ] `pipeline/evaluation.py` - Implement `evaluate_model()` with metrics
-- [ ] `pipeline/registry.py` - Implement `register_best_model()`
-- [ ] `dags/ml_training_dag.py` - Create Airflow DAG
-- [ ] `experiments/run_experiments.py` - Run hyperparameter experiments
-- [ ] `docker-compose.yml` - Configure MLflow and Airflow services
-
-## MLflow Tracking
-
-### Logging Parameters
-```python
-mlflow.log_param("model_type", "svd")
-mlflow.log_param("n_factors", 100)
-```
-
-### Logging Metrics
-```python
-mlflow.log_metric("rmse", 0.95)
-mlflow.log_metric("mae", 0.75)
-```
-
-### Logging Artifacts
-```python
-mlflow.log_artifact("model.pkl")
-mlflow.log_figure(fig, "plot.png")
-```
-
-## Experiment Report
-
-Your experiment report should include:
-
-1. **Experiment Setup**: Description of models and hyperparameters tested
-2. **Results Table**: Metrics for all experiments
-3. **Analysis**: Which model/parameters performed best and why
-4. **Visualizations**: Charts comparing experiments
-5. **Recommendations**: Selected model for production
-
-## Running Tests
+### Run the tests
 
 ```bash
-pytest tests/ -v
-pytest tests/ -v --cov=pipeline
+pytest
 ```
 
-## Grading Rubric
+### Stop
 
-| Criteria | Weight |
-|----------|--------|
-| Pipeline Quality | 35% |
-| Experiment Tracking (MLflow) | 25% |
-| Airflow Automation | 20% |
-| Documentation | 20% |
+```bash
+docker compose down       # keeps the runs, the models and the Airflow history
+docker compose down -v    # also deletes the MLflow and Airflow databases
+```
 
-## Submission
+Model files and plots stay in `mlruns/`. After `down -v`, delete that folder too.
 
-1. Complete all TODO tasks
-2. Run at least 5 experiments with different configurations
-3. Generate experiment comparison report
-4. Include MLflow UI screenshots
-5. Push to GitHub and submit link
+## Configuration
+
+| Variable | Default | Where to set it |
+|---|---|---|
+| `AIRFLOW_FERNET_KEY`, `AIRFLOW_SECRET_KEY` | none, required | `.env` |
+| `MLFLOW_PORT`, `AIRFLOW_PORT` | `5000`, `8080` | `.env` |
+| `MLFLOW_TRACKING_URI` | `http://localhost:5000` | Shell, for commands outside Docker |
+| `MLFLOW_EXPERIMENT_NAME` | `movie-rating-prediction` | Shell, for commands outside Docker |
+
+Models, hyperparameters and the test size are in `pipeline/config.py`.
+
+## Troubleshooting
+
+**`create .env first`**: `.env` is missing or a key in it is empty. See step 1 of the setup.
+
+**Port 5000 is already in use**: on macOS this is often AirPlay Receiver. Turn it off, or use another port:
+
+```bash
+echo "MLFLOW_PORT=5001" >> .env
+docker compose up -d
+export MLFLOW_TRACKING_URI=http://localhost:5001
+```
+
+**A service does not become healthy**: read its log, for example `docker compose logs airflow-scheduler`.
+
+**The DAG is missing or has an import error**:
+
+```bash
+docker compose exec airflow-scheduler airflow dags list-import-errors
+```
+
+Code in `dags/` and `pipeline/` is mounted, so changes apply without a rebuild. Rebuild with `docker compose up -d --build` only after changing `Dockerfile.airflow`.
