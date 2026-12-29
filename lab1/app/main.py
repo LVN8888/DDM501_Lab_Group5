@@ -1,7 +1,5 @@
 """
 FastAPI application for Movie Rating Prediction.
-
-TODO: Complete the API endpoints below.
 """
 
 from fastapi import FastAPI, HTTPException
@@ -105,41 +103,32 @@ async def predict(request: PredictionRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# =============================================================================
-# TODO 2: Implement the /predict/batch endpoint (BONUS)
-# =============================================================================
-# Requirements:
-# - Method: POST
-# - Path: /predict/batch
-# - Request body: BatchPredictionRequest
-# - Response: BatchPredictionResponse
-# - Process multiple predictions in one request
-
 @app.post("/predict/batch", response_model=BatchPredictionResponse, tags=["Prediction"])
 async def predict_batch(request: BatchPredictionRequest):
     """
-    Predict movie ratings for multiple user-movie pairs.
-    
-    Args:
-        request: BatchPredictionRequest with list of predictions
-        
-    Returns:
-        BatchPredictionResponse with all predicted ratings
+    Predict ratings for several user-movie pairs in one request.
+
+    Results come back in the same order as the request. An empty list returns
+    an empty result.
     """
-    # TODO: Implement this endpoint (BONUS)
-    #
-    # if model is None or not model.is_loaded():
-    #     raise HTTPException(status_code=503, detail="Model not loaded")
-    #
-    # try:
-    #     results = []
-    #     for item in request.predictions:
-    #         rating = model.predict(item.user_id, item.movie_id)
-    #         results.append(PredictionResponse(...))
-    #     return BatchPredictionResponse(predictions=results, total_count=len(results))
-    # except Exception as e:
-    #     raise HTTPException(status_code=500, detail=str(e))
-    pass
+    loaded_model = get_loaded_model()
+    try:
+        ratings = loaded_model.predict_batch(
+            [(item.user_id, item.movie_id) for item in request.predictions]
+        )
+        results = [
+            PredictionResponse(
+                user_id=item.user_id,
+                movie_id=item.movie_id,
+                predicted_rating=rating,
+                model_version=MODEL_VERSION,
+            )
+            for item, rating in zip(request.predictions, ratings)
+        ]
+        return BatchPredictionResponse(predictions=results, total_count=len(results))
+    except Exception as e:
+        logger.exception("Batch prediction error")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # =============================================================================
