@@ -93,12 +93,16 @@ async def predict(request: PredictionRequest):
     the model learned.
     """
     loaded_model = get_loaded_model()
-    return PredictionResponse(
-        user_id=request.user_id,
-        movie_id=request.movie_id,
-        predicted_rating=loaded_model.predict(request.user_id, request.movie_id),
-        model_version=MODEL_VERSION,
-    )
+    try:
+        return PredictionResponse(
+            user_id=request.user_id,
+            movie_id=request.movie_id,
+            predicted_rating=loaded_model.predict(request.user_id, request.movie_id),
+            model_version=MODEL_VERSION,
+        )
+    except Exception as e:
+        logger.exception("Prediction error")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # =============================================================================
