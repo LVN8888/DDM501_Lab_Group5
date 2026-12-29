@@ -75,50 +75,30 @@ async def health_check():
 
 
 # =============================================================================
-# TODO 1: Implement the /predict endpoint
+# Prediction Endpoints
 # =============================================================================
-# Requirements:
-# - Method: POST
-# - Path: /predict
-# - Request body: PredictionRequest (user_id, movie_id)
-# - Response: PredictionResponse (user_id, movie_id, predicted_rating, model_version)
-# - Handle exceptions and return appropriate HTTP errors
-#
-# Hints:
-# - Use model.predict(request.user_id, request.movie_id)
-# - Wrap in try-except to catch errors
-# - Raise HTTPException(status_code=500, detail=str(e)) for errors
-# - Use MODEL_VERSION from config for the model_version field
+def get_loaded_model() -> MovieRatingModel:
+    """Return the loaded model, or answer 503 if it is not available."""
+    if model is None or not model.is_loaded():
+        raise HTTPException(status_code=503, detail="Model not loaded")
+    return model
+
 
 @app.post("/predict", response_model=PredictionResponse, tags=["Prediction"])
 async def predict(request: PredictionRequest):
     """
-    Predict movie rating for a user.
-    
-    Args:
-        request: PredictionRequest with user_id and movie_id
-        
-    Returns:
-        PredictionResponse with predicted rating
+    Predict the rating a user would give to a movie.
+
+    An unknown user or movie still gets a rating, estimated from the averages
+    the model learned.
     """
-    # TODO: Implement this endpoint
-    #
-    # Check if model is loaded
-    # if model is None or not model.is_loaded():
-    #     raise HTTPException(status_code=503, detail="Model not loaded")
-    #
-    # try:
-    #     rating = model.predict(???, ???)
-    #     return PredictionResponse(
-    #         user_id=???,
-    #         movie_id=???,
-    #         predicted_rating=???,
-    #         model_version=MODEL_VERSION
-    #     )
-    # except Exception as e:
-    #     logger.error(f"Prediction error: {e}")
-    #     raise HTTPException(status_code=500, detail=str(e))
-    pass
+    loaded_model = get_loaded_model()
+    return PredictionResponse(
+        user_id=request.user_id,
+        movie_id=request.movie_id,
+        predicted_rating=loaded_model.predict(request.user_id, request.movie_id),
+        model_version=MODEL_VERSION,
+    )
 
 
 # =============================================================================
