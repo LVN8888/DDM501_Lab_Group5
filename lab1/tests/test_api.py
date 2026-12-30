@@ -73,3 +73,44 @@ class TestPredictEndpoint:
         assert data["user_id"] == VALID_PAIR["user_id"]
         assert data["movie_id"] == VALID_PAIR["movie_id"]
         assert data["model_version"] == MODEL_VERSION
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"movie_id": "242"},
+            {"user_id": "196"},
+            {},
+            {"user_id": "", "movie_id": "242"},
+            {"user_id": "196", "movie_id": ""},
+            {"user_id": 196, "movie_id": "242"},
+        ],
+        ids=[
+            "missing-user-id",
+            "missing-movie-id",
+            "empty-body",
+            "empty-user-id",
+            "empty-movie-id",
+            "numeric-user-id",
+        ],
+    )
+    def test_predict_rejects_invalid_input(self, client, payload):
+        assert predict(client, payload).status_code == 422
+
+    def test_predict_without_model_returns_503(self, client, monkeypatch):
+        monkeypatch.setattr(main, "model", None)
+
+        response = predict(client, VALID_PAIR)
+
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Model not loaded"}
+
+    def test_predict_failure_returns_500_with_reason(self, client, monkeypatch):
+        def fail(user_id, movie_id):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(main.model, "predict", fail)
+
+        response = predict(client, VALID_PAIR)
+
+        assert response.status_code == 500
+        assert response.json() == {"detail": "boom"}
