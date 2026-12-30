@@ -71,6 +71,7 @@ EXPERIMENT_CONFIGS = [
     # NMF experiments
     {"model_type": "nmf", "n_factors": 50, "n_epochs": 50},
     {"model_type": "nmf", "n_factors": 100, "n_epochs": 50},
+    {"model_type": "nmf", "n_factors": 100, "n_epochs": 100},
     
     # KNN experiments
     {"model_type": "knn", "k": 20, "sim_options": {"name": "cosine", "user_based": True}},

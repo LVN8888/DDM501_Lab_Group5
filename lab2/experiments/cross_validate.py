@@ -4,7 +4,7 @@ Extra checks behind the analysis in experiment_report.md.
 For every configuration in EXPERIMENT_CONFIGS, and for a few follow-up models,
 this script measures the RMSE on the training set and the RMSE of a 5-fold
 cross-validation. It also measures a global-mean baseline and the error of the
-best tracked model for each true rating. Nothing is logged to MLflow, so the
+two best tracked models for each true rating. Nothing is logged to MLflow, so the
 experiment keeps only the tracked runs.
 
 Usage:
@@ -32,7 +32,7 @@ PEARSON = {"name": "pearson", "user_based": True}
 # Models outside EXPERIMENT_CONFIGS that test the explanations in the report.
 FOLLOW_UPS = [
     ("NMF, 50 factors, 100 epochs", NMF, {"n_factors": 50, "n_epochs": 100}),
-    ("NMF, 100 factors, 100 epochs", NMF, {"n_factors": 100, "n_epochs": 100}),
+    ("NMF, 100 factors, 200 epochs", NMF, {"n_factors": 100, "n_epochs": 200}),
     ("SVD, 50 factors, no bias terms", SVD, {**SVD_50, "biased": False}),
     ("Bias terms only", BaselineOnly, {}),
     ("KNN with user means, k=40, pearson", KNNWithMeans,
@@ -131,7 +131,8 @@ def main() -> None:
     print_results("Tracked experiments", results[:len(tracked)])
     print_results("Follow-up models", results[len(tracked):])
     print_baseline()
-    print_error_by_rating(min(results[:len(tracked)], key=lambda r: r["test"]))
+    for result in sorted(results[:len(tracked)], key=lambda r: r["test"])[:2]:
+        print_error_by_rating(result)
 
 
 if __name__ == "__main__":
