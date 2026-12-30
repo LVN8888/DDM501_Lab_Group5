@@ -4,15 +4,12 @@ Experiment Runner - Run multiple experiments for hyperparameter tuning.
 This script runs multiple experiments with different configurations
 and logs all results to MLflow for comparison.
 
-TODO: Complete the functions marked with TODO.
-
 Usage:
     python -m experiments.run_experiments
 """
 
 import logging
 from typing import Dict, Any, List
-import json
 from datetime import datetime
 
 import mlflow
@@ -32,30 +29,34 @@ logger = logging.getLogger(__name__)
 
 
 # =============================================================================
-# TODO 1: Implement run_single_experiment function
+# Experiment Functions
 # =============================================================================
+def _build_run_name(model_type: str, params: Dict[str, Any]) -> str:
+    """Build a readable MLflow run name from model type and hyperparameters."""
+    parts = [model_type]
+    for key, value in params.items():
+        if isinstance(value, dict):
+            parts.extend(f"{k}={v}" for k, v in value.items())
+        else:
+            parts.append(f"{key}={value}")
+    return "_".join(parts)
+
+
 def run_single_experiment(
     trainset: Any,
     testset: Any,
     config: Dict[str, Any],
-    experiment_name: str = "hyperparameter-tuning"
+    experiment_name: str = MLFLOW_EXPERIMENT_NAME
 ) -> Dict[str, Any]:
     """
     Run a single experiment with the given configuration.
-    
-    TODO: Implement this function that:
-    1. Sets the MLflow experiment
-    2. Extracts model_type from config
-    3. Trains the model using train_model()
-    4. Evaluates the model using evaluate_model()
-    5. Returns experiment results
-    
+
     Args:
         trainset: Training data
         testset: Test data
         config: Configuration dictionary with model_type and hyperparameters
         experiment_name: Name of the MLflow experiment
-        
+
     Returns:
         Dictionary with experiment results:
         {
@@ -64,149 +65,145 @@ def run_single_experiment(
             'metrics': dict
         }
     """
-    # TODO: Implement this function
-    #
-    # Example structure:
-    # mlflow.set_experiment(experiment_name)
-    # 
-    # config_copy = config.copy()
-    # model_type = config_copy.pop("model_type")
-    # 
-    # # Create descriptive run name
-    # run_name = f"{model_type}_" + "_".join(f"{k}={v}" for k, v in config_copy.items() if not isinstance(v, dict))
-    # 
-    # # Train model
-    # model, run_id = train_model(
-    #     trainset,
-    #     model_type=model_type,
-    #     run_name=run_name,
-    #     **config_copy
-    # )
-    # 
-    # # Evaluate model
-    # metrics = evaluate_model(model, testset, run_id)
-    # 
-    # return {
-    #     "config": config,
-    #     "run_id": run_id,
-    #     "metrics": metrics
-    # }
-    
-    pass  # Remove this and implement the function
+    mlflow.set_experiment(experiment_name)
+
+    config_copy = config.copy()
+    model_type = config_copy.pop("model_type")
+    run_name = _build_run_name(model_type, config_copy)
+
+    # Train model and log params + artifact
+    model, run_id = train_model(
+        trainset,
+        model_type=model_type,
+        run_name=run_name,
+        **config_copy,
+    )
+
+    # Evaluate model and log RMSE/MAE + plots
+    metrics = evaluate_model(model, testset, run_id)
+
+    return {
+        "config": config,
+        "run_id": run_id,
+        "metrics": metrics,
+    }
 
 
-# =============================================================================
-# TODO 2: Implement run_all_experiments function
-# =============================================================================
 def run_all_experiments(
     configs: List[Dict[str, Any]] = EXPERIMENT_CONFIGS,
-    experiment_name: str = "hyperparameter-tuning"
+    experiment_name: str = MLFLOW_EXPERIMENT_NAME
 ) -> List[Dict[str, Any]]:
     """
     Run all experiments defined in configs.
-    
-    TODO: Implement this function that:
-    1. Loads data once (for efficiency)
-    2. Iterates through all configs
-    3. Runs each experiment using run_single_experiment()
-    4. Collects and returns all results
-    
+
     Args:
         configs: List of configuration dictionaries
         experiment_name: Name of the MLflow experiment
-        
+
     Returns:
         List of experiment results
     """
-    # TODO: Implement this function
-    #
-    # Example structure:
-    # logger.info(f"Running {len(configs)} experiments...")
-    # 
-    # # Load data once
-    # trainset, testset, _ = load_and_split()
-    # 
-    # results = []
-    # for i, config in enumerate(configs):
-    #     logger.info(f"\nExperiment {i+1}/{len(configs)}: {config}")
-    #     try:
-    #         result = run_single_experiment(trainset, testset, config, experiment_name)
-    #         results.append(result)
-    #         logger.info(f"  RMSE: {result['metrics']['rmse']:.4f}")
-    #     except Exception as e:
-    #         logger.error(f"  Failed: {e}")
-    #         results.append({"config": config, "error": str(e)})
-    # 
-    # return results
-    
-    pass  # Remove this and implement the function
+    logger.info(f"Running {len(configs)} experiments in '{experiment_name}'...")
+
+    # Load data once for efficiency and consistent splits
+    trainset, testset, _ = load_and_split()
+
+    results = []
+    for i, config in enumerate(configs, 1):
+        logger.info(f"\nExperiment {i}/{len(configs)}: {config}")
+        try:
+            result = run_single_experiment(trainset, testset, config, experiment_name)
+            results.append(result)
+            logger.info(
+                f"  RMSE: {result['metrics']['rmse']:.4f}, "
+                f"MAE: {result['metrics']['mae']:.4f}"
+            )
+        except Exception as e:
+            logger.error(f"  Failed: {e}")
+            results.append({"config": config, "error": str(e)})
+
+    return results
 
 
-# =============================================================================
-# TODO 3: Implement generate_experiment_report function
-# =============================================================================
 def generate_experiment_report(
     results: List[Dict[str, Any]],
     output_path: str = "experiment_report.md"
 ) -> str:
     """
     Generate a markdown report from experiment results.
-    
-    TODO: Implement this function that creates a markdown report with:
-    1. Summary statistics
-    2. Table of all experiments with metrics
-    3. Best performing model details
-    4. Recommendations
-    
+
     Args:
         results: List of experiment results
         output_path: Path to save the report
-        
+
     Returns:
         Report content as string
     """
-    # TODO: Implement this function
-    #
-    # Example structure:
-    # report = []
-    # report.append("# Experiment Report")
-    # report.append(f"\nGenerated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-    # 
-    # # Summary
-    # successful = [r for r in results if 'metrics' in r]
-    # report.append(f"## Summary\n")
-    # report.append(f"- Total experiments: {len(results)}")
-    # report.append(f"- Successful: {len(successful)}")
-    # report.append(f"- Failed: {len(results) - len(successful)}\n")
-    # 
-    # # Results table
-    # report.append("## Results\n")
-    # report.append("| Model | Parameters | RMSE | MAE |")
-    # report.append("|-------|------------|------|-----|")
-    # 
-    # for r in successful:
-    #     model_type = r['config'].get('model_type', 'unknown')
-    #     params = {k: v for k, v in r['config'].items() if k != 'model_type'}
-    #     rmse = r['metrics'].get('rmse', 'N/A')
-    #     mae = r['metrics'].get('mae', 'N/A')
-    #     report.append(f"| {model_type} | {params} | {rmse:.4f} | {mae:.4f} |")
-    # 
-    # # Best model
-    # if successful:
-    #     best = min(successful, key=lambda x: x['metrics'].get('rmse', float('inf')))
-    #     report.append(f"\n## Best Model\n")
-    #     report.append(f"- Configuration: {best['config']}")
-    #     report.append(f"- RMSE: {best['metrics']['rmse']:.4f}")
-    #     report.append(f"- Run ID: {best['run_id']}")
-    # 
-    # content = "\n".join(report)
-    # 
-    # with open(output_path, 'w') as f:
-    #     f.write(content)
-    # 
-    # return content
-    
-    pass  # Remove this and implement the function
+    successful = [r for r in results if "metrics" in r]
+    failed = [r for r in results if "metrics" not in r]
+
+    report = [
+        "# Experiment Report",
+        "",
+        f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+        "",
+        "## 1. Summary",
+        "",
+        f"- Total experiments: {len(results)}",
+        f"- Successful: {len(successful)}",
+        f"- Failed: {len(failed)}",
+        "",
+        "## 2. Results Table",
+        "",
+        "| Model | Parameters | RMSE | MAE | Run ID |",
+        "|-------|------------|------|-----|--------|",
+    ]
+
+    for r in sorted(
+        successful, key=lambda x: x["metrics"].get("rmse", float("inf"))
+    ):
+        model_type = r["config"].get("model_type", "unknown")
+        params = {k: v for k, v in r["config"].items() if k != "model_type"}
+        rmse = r["metrics"].get("rmse")
+        mae = r["metrics"].get("mae")
+        rmse_str = f"{rmse:.4f}" if isinstance(rmse, (int, float)) else "N/A"
+        mae_str = f"{mae:.4f}" if isinstance(mae, (int, float)) else "N/A"
+        run_id = r.get("run_id", "N/A")
+        report.append(
+            f"| {model_type} | `{params}` | {rmse_str} | {mae_str} | `{run_id}` |"
+        )
+
+    if failed:
+        report.extend(["", "### Failed Runs", ""])
+        for r in failed:
+            report.append(f"- `{r.get('config')}`: {r.get('error', 'unknown error')}")
+
+    if successful:
+        best = min(successful, key=lambda x: x["metrics"].get("rmse", float("inf")))
+        report.extend([
+            "",
+            "## 3. Best Model",
+            "",
+            f"- **Model type:** `{best['config'].get('model_type')}`",
+            f"- **Configuration:** `{best['config']}`",
+            f"- **RMSE:** {best['metrics']['rmse']:.4f}",
+            f"- **MAE:** {best['metrics']['mae']:.4f}",
+            f"- **Run ID:** `{best['run_id']}`",
+            "",
+            "## 4. Analysis & Recommendations",
+            "",
+            "- Compare SVD, NMF, and KNN runs above and document why the winning",
+            "  model generalizes best on MovieLens 100K.",
+            "- Register the best run in MLflow Model Registry and verify artifact loading.",
+        ])
+
+    content = "\n".join(report) + "\n"
+
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write(content)
+
+    logger.info(f"Experiment report saved to {output_path}")
+    return content
 
 
 # =============================================================================
@@ -225,7 +222,7 @@ def main():
     # Run experiments
     results = run_all_experiments(
         configs=EXPERIMENT_CONFIGS,
-        experiment_name="hyperparameter-tuning"
+        experiment_name=MLFLOW_EXPERIMENT_NAME
     )
     
     # Generate report
