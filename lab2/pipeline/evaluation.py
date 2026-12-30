@@ -94,54 +94,44 @@ def evaluate_model(
     pass  # Remove this and implement the function
 
 
-# =============================================================================
-# TODO 2: Implement calculate_additional_metrics function
-# =============================================================================
 def calculate_additional_metrics(predictions: List) -> Dict[str, float]:
     """
-    Calculate additional evaluation metrics beyond RMSE and MAE.
-    
-    TODO: Implement this function that calculates:
-    1. Mean Squared Error (MSE)
-    2. Mean Absolute Percentage Error (MAPE) - if applicable
-    3. Coverage (percentage of user-item pairs that can be predicted)
-    4. Any other relevant metrics
-    
+    Calculate evaluation metrics beyond RMSE and MAE.
+
     Args:
         predictions: List of Surprise Prediction objects
-        
+
     Returns:
-        Dictionary with additional metrics
-        
-    Hints:
-        - Each prediction has: prediction.r_ui (actual) and prediction.est (predicted)
-        - Be careful with division by zero for MAPE
+        Dictionary with:
+        - mse: mean squared error
+        - mape: mean absolute percentage error, in percent. Ratings of 0 are
+          left out, and the key is missing if every rating is 0
+        - coverage: percentage of pairs the model could predict itself, without
+          falling back to the global mean
+        - n_predictions: number of predictions
+
+    Raises:
+        ValueError: If predictions is empty
     """
-    # TODO: Implement this function
-    #
-    # Example structure:
-    # actuals = [pred.r_ui for pred in predictions]
-    # estimated = [pred.est for pred in predictions]
-    # 
-    # actuals = np.array(actuals)
-    # estimated = np.array(estimated)
-    # 
-    # mse = np.mean((actuals - estimated) ** 2)
-    # 
-    # # MAPE (handle division by zero)
-    # non_zero_mask = actuals != 0
-    # if np.any(non_zero_mask):
-    #     mape = np.mean(np.abs((actuals[non_zero_mask] - estimated[non_zero_mask]) / actuals[non_zero_mask])) * 100
-    # else:
-    #     mape = None
-    # 
-    # return {
-    #     "mse": mse,
-    #     "mape": mape,
-    #     "n_predictions": len(predictions),
-    # }
-    
-    pass  # Remove this and implement the function
+    if not predictions:
+        raise ValueError("Prediction list is empty")
+
+    actuals = np.array([pred.r_ui for pred in predictions], dtype=float)
+    estimated = np.array([pred.est for pred in predictions], dtype=float)
+    possible = [not pred.details.get("was_impossible", False) for pred in predictions]
+
+    metrics = {
+        "mse": float(np.mean((actuals - estimated) ** 2)),
+        "coverage": float(np.mean(possible) * 100),
+        "n_predictions": len(predictions),
+    }
+
+    non_zero = actuals != 0
+    if non_zero.any():
+        relative_errors = np.abs(actuals - estimated)[non_zero] / actuals[non_zero]
+        metrics["mape"] = float(np.mean(relative_errors) * 100)
+
+    return metrics
 
 
 # =============================================================================
