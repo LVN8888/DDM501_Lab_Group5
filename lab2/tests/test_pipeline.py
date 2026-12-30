@@ -9,6 +9,17 @@ Run tests with:
 import pytest
 
 
+@pytest.fixture(scope="session", autouse=True)
+def movielens_dataset():
+    """Download MovieLens 100K if it is missing.
+
+    Without this, Surprise asks "Y/n" on a new machine, which fails under pytest.
+    """
+    from surprise import Dataset
+
+    Dataset.load_builtin("ml-100k", prompt=False)
+
+
 @pytest.fixture
 def local_mlflow(tmp_path, monkeypatch):
     """Point MLflow and saved models at a temporary folder, without a server."""
