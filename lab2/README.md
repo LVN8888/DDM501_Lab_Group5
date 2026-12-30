@@ -35,7 +35,7 @@ lab2/
 ├── scripts/
 │   └── setup_mlflow.py     # Checks the connection to MLflow and logs a test run
 ├── tests/
-├── experiment_report.md    # Results and analysis of the 9 experiments
+├── experiment_report.md    # Results and analysis of the 10 experiments
 ├── screenshots/            # MLflow UI, shown in the report
 ├── docker-compose.yml      # MLflow, Airflow and PostgreSQL
 ├── Dockerfile.airflow      # Airflow image with the ML libraries
@@ -96,7 +96,7 @@ The first run asks to download the dataset. Answer `Y`.
 python -m experiments.run_experiments
 ```
 
-This trains the 9 configurations in `EXPERIMENT_CONFIGS` and writes `experiment_report.md`. To compare the runs, open http://localhost:5000, choose the `movie-rating-prediction` experiment, select the runs and click **Compare**.
+This trains the 10 configurations in `EXPERIMENT_CONFIGS` and writes `experiment_report.md`. To compare the runs, open http://localhost:5000, choose the `movie-rating-prediction` experiment, select the runs and click **Compare**.
 
 The results and their analysis are in [experiment_report.md](experiment_report.md). Running the experiments again overwrites this file, including the analysis, so commit or copy it first.
 
