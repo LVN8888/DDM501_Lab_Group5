@@ -7,7 +7,26 @@ Run tests with:
 """
 
 import pytest
-from unittest.mock import MagicMock, patch
+
+
+@pytest.fixture
+def local_mlflow(tmp_path, monkeypatch):
+    """Point MLflow and saved models at a temporary folder, without a server."""
+    import mlflow
+    from pipeline import training
+    from pipeline.config import MLFLOW_EXPERIMENT_NAME
+
+    previous_uri = mlflow.get_tracking_uri()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(training, "MODELS_DIR", tmp_path / "models")
+    # SQLite rather than plain files, because the model registry needs a database
+    mlflow.set_tracking_uri(f"sqlite:///{tmp_path}/mlflow.db")
+    mlflow.create_experiment(
+        MLFLOW_EXPERIMENT_NAME, artifact_location=(tmp_path / "artifacts").as_uri()
+    )
+    mlflow.set_experiment(MLFLOW_EXPERIMENT_NAME)
+    yield mlflow
+    mlflow.set_tracking_uri(previous_uri)
 
 
 class TestDataIngestion:
@@ -92,18 +111,20 @@ class TestTraining:
         assert 'n_factors' in params
         assert 'n_epochs' in params
     
-    # TODO: Add test for train_model after implementation
-    # def test_train_model(self):
-    #     """Test model training."""
-    #     from pipeline.data_ingestion import load_and_split
-    #     from pipeline.training import train_model, setup_mlflow
-    #     
-    #     setup_mlflow()
-    #     trainset, _, _ = load_and_split()
-    #     model, run_id = train_model(trainset, model_type='svd', n_factors=10, n_epochs=5)
-    #     
-    #     assert model is not None
-    #     assert run_id is not None
+    def test_train_model(self, local_mlflow):
+        """Test that training logs the parameters and the model to MLflow."""
+        from pipeline.data_ingestion import load_and_split
+        from pipeline.training import train_model
+
+        trainset, _, _ = load_and_split()
+        model, run_id = train_model(trainset, model_type="svd", n_factors=10, n_epochs=5)
+
+        assert model.predict("196", "242").est >= 1.0
+        client = local_mlflow.tracking.MlflowClient()
+        params = client.get_run(run_id).data.params
+        assert params["model_type"] == "svd"
+        assert params["n_factors"] == "10"
+        assert [f.path for f in client.list_artifacts(run_id, "model")] == ["model/model_svd.pkl"]
 
 
 class TestEvaluation:
@@ -163,11 +184,20 @@ class TestPipelineIntegration:
     """Integration tests for the complete pipeline."""
     
     @pytest.mark.slow
-    def test_full_pipeline(self):
-        """Test running the complete pipeline."""
-        # This test is marked as slow and can be skipped in quick test runs
-        # pytest tests/ -v -m "not slow"
-        pass
+    def test_full_pipeline(self, local_mlflow, monkeypatch):
+        """Test that the pipeline trains, evaluates and registers a model."""
+        from pipeline import run_pipeline
+
+        # The fixture has already set up MLflow; keep the pipeline off the server
+        monkeypatch.setattr(run_pipeline, "setup_mlflow", lambda: None)
+
+        results = run_pipeline.run_pipeline(register=True, n_factors=10, n_epochs=5)
+
+        assert results["status"] == "completed"
+        assert 0 < results["stages"]["evaluation"]["metrics"]["rmse"] < 1.5
+        registered = results["stages"]["registration"]["info"]
+        assert registered["run_id"] == results["stages"]["training"]["run_id"]
+        assert registered["stage"] == "Production"
 
 
 if __name__ == "__main__":
