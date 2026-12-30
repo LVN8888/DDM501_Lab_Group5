@@ -124,11 +124,15 @@ Predictions are pulled toward the average. The model is reliable for ratings of 
 
 **Comparison of the metrics**
 
-![MLflow charts of coverage, RMSE and MAE for the 9 runs](screenshots/mlflow-chart.png)
+![MLflow charts of coverage, RMSE and MAE for the 9 runs](screenshots/mlflow-chart-1.png)
+
+![MLflow charts of MSE, number of predictions and MAPE for the 9 runs](screenshots/mlflow-chart-2.png)
 
 **The best run: parameters, metrics and artifacts**
 
-![Parameters, metrics and error plot of the best run](screenshots/mlflow-best-run.png)
+![Best run in MLflow with the plot of errors by true rating](screenshots/mlflow-best-run-1.png)
+
+![Best run in MLflow with the plots of predictions and errors](screenshots/mlflow-best-run-2.png)
 
 **The registered model in Production**
 
