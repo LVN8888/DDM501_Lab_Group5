@@ -9,8 +9,8 @@ Training pipeline for the movie rating model from Lab 1. It trains on MovieLens 
 | Load data | `pipeline/data_ingestion.py` | Loads MovieLens 100K and splits it 80/20 with a fixed seed |
 | Preprocess | `pipeline/preprocessing.py` | Validates the data and reports its statistics |
 | Train | `pipeline/training.py` | Trains SVD, NMF or KNN, logs the parameters and the model to MLflow |
-| Evaluate | `pipeline/evaluation.py` | Logs RMSE, MAE and plots to the same MLflow run |
-| Register | `pipeline/registry.py` | Registers the run with the lowest RMSE as `movie-rating-model` |
+| Evaluate | `pipeline/evaluation.py` | Logs RMSE, MAE, MSE, MAPE, coverage and two plots to the same MLflow run |
+| Register | `pipeline/registry.py` | Registers the run with the lowest RMSE as `movie-rating-model`, moves it to Production and archives the previous Production version |
 
 `docker compose` starts these services:
 
@@ -32,7 +32,7 @@ lab2/
 ├── experiments/
 │   └── run_experiments.py  # Compares the configurations in pipeline/config.py
 ├── scripts/
-│   └── setup_mlflow.py     # Checks the connection to MLflow
+│   └── setup_mlflow.py     # Checks the connection to MLflow and logs a test run
 ├── tests/
 ├── docker-compose.yml      # MLflow, Airflow and PostgreSQL
 ├── Dockerfile.airflow      # Airflow image with the ML libraries
@@ -106,7 +106,7 @@ load_data → preprocess_data → train_model → evaluate_model → decide_regi
     → register_model or skip_registration → cleanup
 ```
 
-`decide_registration` registers a model only if the RMSE of the new run is below 1.0. One of the last two branches is therefore always shown as skipped.
+`decide_registration` continues to `register_model` only if the RMSE of the new run is below 1.0. `register_model` then registers the best run of the whole experiment, which may be an earlier one. One of the two branches is always shown as skipped.
 
 The same from the command line:
 
