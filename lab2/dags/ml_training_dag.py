@@ -125,57 +125,33 @@ def preprocess_data_task(**context):
     return "Preprocessing complete"
 
 
-# =============================================================================
-# TODO 2: Implement train_model_task
-# =============================================================================
 def train_model_task(**context):
     """
     Task 3: Train the model with MLflow tracking.
-    
-    TODO: Implement this function that:
-    1. Retrieves trainset from temporary storage
-    2. Sets up MLflow
-    3. Trains the model using train_model()
-    4. Pushes run_id via XCom for evaluation task
-    
-    Configuration:
-    - model_type: 'svd'
-    - n_factors: 100
-    - n_epochs: 20
+
+    Trains with the SVD settings in pipeline/config.py, saves the model for the
+    evaluation task and pushes the MLflow run_id via XCom.
     """
-    # TODO: Implement this function
-    #
-    # from pipeline.training import train_model, setup_mlflow
-    # 
-    # # Get data path
-    # tmp_dir = context['ti'].xcom_pull(key='data_path')
-    # 
-    # # Load trainset
-    # with open(f'{tmp_dir}/trainset.pkl', 'rb') as f:
-    #     trainset = pickle.load(f)
-    # 
-    # # Setup MLflow
-    # setup_mlflow()
-    # 
-    # # Train model
-    # model, run_id = train_model(
-    #     trainset,
-    #     model_type='svd',
-    #     run_name=f"airflow_run_{context['ds']}",
-    #     n_factors=100,
-    #     n_epochs=20
-    # )
-    # 
-    # # Save model for evaluation
-    # with open(f'{tmp_dir}/model.pkl', 'wb') as f:
-    #     pickle.dump(model, f)
-    # 
-    # # Push run_id
-    # context['ti'].xcom_push(key='run_id', value=run_id)
-    # 
-    # return f"Model trained. Run ID: {run_id}"
-    
-    pass  # Remove this and implement
+    from pipeline.config import MODEL_CONFIGS
+    from pipeline.training import setup_mlflow, train_model
+
+    tmp_dir = context['ti'].xcom_pull(task_ids='load_data', key='data_path')
+    with open(f'{tmp_dir}/trainset.pkl', 'rb') as f:
+        trainset = pickle.load(f)
+
+    setup_mlflow()
+    model, run_id = train_model(
+        trainset,
+        model_type='svd',
+        run_name=f"airflow_run_{context['ds']}",
+        **MODEL_CONFIGS['svd'],
+    )
+
+    with open(f'{tmp_dir}/model.pkl', 'wb') as f:
+        pickle.dump(model, f)
+    context['ti'].xcom_push(key='run_id', value=run_id)
+
+    return f"Model trained. Run ID: {run_id}"
 
 
 # =============================================================================
