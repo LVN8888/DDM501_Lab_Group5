@@ -75,6 +75,18 @@ async def health_check():
 # =============================================================================
 # Prediction Endpoints
 # =============================================================================
+PREDICTION_ERRORS = {
+    500: {
+        "description": "Prediction failed",
+        "content": {"application/json": {"example": {"detail": "Reason for the failure"}}},
+    },
+    503: {
+        "description": "Model not loaded",
+        "content": {"application/json": {"example": {"detail": "Model not loaded"}}},
+    },
+}
+
+
 def get_loaded_model() -> MovieRatingModel:
     """Return the loaded model, or answer 503 if it is not available."""
     if model is None or not model.is_loaded():
@@ -82,7 +94,12 @@ def get_loaded_model() -> MovieRatingModel:
     return model
 
 
-@app.post("/predict", response_model=PredictionResponse, tags=["Prediction"])
+@app.post(
+    "/predict",
+    response_model=PredictionResponse,
+    responses=PREDICTION_ERRORS,
+    tags=["Prediction"],
+)
 async def predict(request: PredictionRequest):
     """
     Predict the rating a user would give to a movie.
@@ -103,7 +120,12 @@ async def predict(request: PredictionRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/predict/batch", response_model=BatchPredictionResponse, tags=["Prediction"])
+@app.post(
+    "/predict/batch",
+    response_model=BatchPredictionResponse,
+    responses=PREDICTION_ERRORS,
+    tags=["Prediction"],
+)
 async def predict_batch(request: BatchPredictionRequest):
     """
     Predict ratings for several user-movie pairs in one request.
@@ -134,9 +156,19 @@ async def predict_batch(request: BatchPredictionRequest):
 # =============================================================================
 # Root endpoint
 # =============================================================================
-@app.get("/", tags=["Info"])
+@app.get(
+    "/",
+    responses={200: {"content": {"application/json": {"example": {
+        "name": API_TITLE,
+        "version": API_VERSION,
+        "description": API_DESCRIPTION,
+        "docs": "/docs",
+        "health": "/health",
+    }}}}},
+    tags=["Info"],
+)
 async def root():
-    """Root endpoint with API information."""
+    """Return the API name, version and links to the docs and health check."""
     return {
         "name": API_TITLE,
         "version": API_VERSION,
@@ -149,9 +181,17 @@ async def root():
 # =============================================================================
 # Model info endpoint
 # =============================================================================
-@app.get("/model/info", tags=["Info"])
+@app.get(
+    "/model/info",
+    responses={200: {"content": {"application/json": {"example": {
+        "model_version": MODEL_VERSION,
+        "model_type": "SVD (Collaborative Filtering)",
+        "is_loaded": True,
+    }}}}},
+    tags=["Info"],
+)
 async def model_info():
-    """Get information about the loaded model."""
+    """Return the model version, its type and whether it is loaded."""
     return {
         "model_version": MODEL_VERSION,
         "model_type": "SVD (Collaborative Filtering)",
