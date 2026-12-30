@@ -8,11 +8,7 @@ This DAG orchestrates the movie rating prediction training pipeline:
 4. Evaluate Model
 5. Register Model (conditional)
 
-TODO: Complete the DAG definition and task functions.
-
-Usage:
-    Copy this file to your Airflow dags/ folder
-    Access Airflow UI at http://localhost:8080
+It runs weekly. A model is registered only if the RMSE of the run is below 1.0.
 """
 
 from datetime import datetime, timedelta
@@ -42,16 +38,6 @@ default_args = {
 # =============================================================================
 # DAG Definition
 # =============================================================================
-# TODO: Complete the DAG definition
-#
-# Requirements:
-# - DAG ID: 'movie_rating_training'
-# - Description: 'ML Training Pipeline for Movie Rating Prediction'
-# - Schedule: Weekly (@weekly) or use cron expression '0 0 * * 0' for every Sunday
-# - Start date: January 1, 2024
-# - Catchup: False (don't run for past dates)
-# - Tags: ['ml', 'training', 'movie-rating']
-
 dag = DAG(
     'movie_rating_training',
     default_args=default_args,
@@ -278,19 +264,8 @@ t_cleanup = PythonOperator(
 
 
 # =============================================================================
-# TODO 4: Define Task Dependencies
+# Task Dependencies
 # =============================================================================
-# Define the task execution order using >> operator
-#
-# The flow should be:
-# load_data -> preprocess -> train -> evaluate -> decide -> [register OR skip] -> cleanup
-#
-# Hint:
-# t_load_data >> t_preprocess >> t_train >> t_evaluate >> t_decide
-# t_decide >> [t_register, t_skip]
-# [t_register, t_skip] >> t_cleanup
-
-# TODO: Define the dependencies
 t_load_data >> t_preprocess >> t_train >> t_evaluate >> t_decide
 t_decide >> [t_register, t_skip]
 [t_register, t_skip] >> t_cleanup
