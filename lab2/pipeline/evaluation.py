@@ -6,12 +6,10 @@ This module handles:
 - Calculating evaluation metrics
 - Logging metrics to MLflow
 - Creating evaluation visualizations
-
-TODO: Complete the functions marked with TODO.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import mlflow
 import numpy as np
@@ -26,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 # =============================================================================
-# TODO 1: Implement evaluate_model function
+# Evaluation Functions
 # =============================================================================
 def evaluate_model(
     model: Any,
@@ -35,63 +33,53 @@ def evaluate_model(
     log_to_mlflow: bool = True
 ) -> Dict[str, float]:
     """
-    Evaluate model and log metrics to MLflow.
-    
-    TODO: Implement this function with the following requirements:
-    
-    1. Make predictions using model.test(testset)
-    2. Calculate RMSE and MAE using surprise.accuracy
-    3. If log_to_mlflow is True:
-       - Resume the MLflow run using the run_id
-       - Log RMSE and MAE as metrics
-       - Create and log evaluation plots
-    4. Return dictionary with metrics
-    
+    Evaluate a model on the test set and log the results to its MLflow run.
+
+    Besides RMSE and MAE, the run gets the metrics from
+    calculate_additional_metrics() and two plots.
+
     Args:
         model: Trained Surprise model
         testset: Test set as list of (user, item, rating) tuples
-        run_id: MLflow run ID to log metrics to
-        log_to_mlflow: Whether to log metrics to MLflow
-        
+        run_id: ID of the MLflow run that trained the model
+        log_to_mlflow: Whether to log metrics and plots to MLflow
+
     Returns:
         Dictionary with evaluation metrics {'rmse': float, 'mae': float}
-        
+
+    Raises:
+        ValueError: If testset is empty
+
     Example:
         metrics = evaluate_model(model, testset, run_id)
         print(f"RMSE: {metrics['rmse']:.4f}")
     """
-    # TODO: Implement this function
-    #
-    # Hints:
-    # 1. Use model.test(testset) to get predictions
-    # 2. Use accuracy.rmse(predictions, verbose=False) for RMSE
-    # 3. Use accuracy.mae(predictions, verbose=False) for MAE
-    # 4. Use mlflow.start_run(run_id=run_id) to resume a run
-    # 5. Use mlflow.log_metric(name, value) to log metrics
-    #
-    # Example structure:
-    # logger.info("Evaluating model...")
-    # predictions = model.test(testset)
-    # 
-    # rmse = accuracy.rmse(predictions, verbose=False)
-    # mae = accuracy.mae(predictions, verbose=False)
-    # 
-    # metrics = {"rmse": rmse, "mae": mae}
-    # 
-    # if log_to_mlflow:
-    #     with mlflow.start_run(run_id=run_id):
-    #         mlflow.log_metric("rmse", rmse)
-    #         mlflow.log_metric("mae", mae)
-    #         
-    #         # Create and log plots
-    #         fig = create_prediction_distribution_plot(predictions)
-    #         mlflow.log_figure(fig, "prediction_distribution.png")
-    #         plt.close(fig)
-    # 
-    # logger.info(f"Evaluation complete. RMSE={rmse:.4f}, MAE={mae:.4f}")
-    # return metrics
-    
-    pass  # Remove this and implement the function
+    if not testset:
+        raise ValueError("Test set is empty")
+
+    logger.info(f"Evaluating model on {len(testset)} ratings...")
+    predictions = model.test(testset)
+
+    metrics = {
+        "rmse": float(accuracy.rmse(predictions, verbose=False)),
+        "mae": float(accuracy.mae(predictions, verbose=False)),
+    }
+
+    if log_to_mlflow:
+        plots = {
+            "prediction_distribution.png": create_prediction_distribution_plot,
+            "error_by_rating.png": create_error_by_rating_plot,
+        }
+        # Resume the training run so params, model and metrics stay together
+        with mlflow.start_run(run_id=run_id):
+            mlflow.log_metrics({**metrics, **calculate_additional_metrics(predictions)})
+            for filename, create_plot in plots.items():
+                fig = create_plot(predictions)
+                mlflow.log_figure(fig, filename)
+                plt.close(fig)
+
+    logger.info(f"Evaluation complete. RMSE={metrics['rmse']:.4f}, MAE={metrics['mae']:.4f}")
+    return metrics
 
 
 def calculate_additional_metrics(predictions: List) -> Dict[str, float]:
@@ -241,18 +229,10 @@ def save_evaluation_report(metrics: Dict, filepath: str) -> None:
 # Main execution for testing
 # =============================================================================
 if __name__ == "__main__":
-    print("Testing Evaluation Module")
-    print("=" * 50)
-    
-    # This will work after training.py is implemented
-    # from pipeline.data_ingestion import load_and_split
-    # from pipeline.training import train_model, setup_mlflow
-    # 
-    # setup_mlflow()
-    # trainset, testset, _ = load_and_split()
-    # model, run_id = train_model(trainset, model_type="svd", n_factors=50)
-    # metrics = evaluate_model(model, testset, run_id)
-    # print(f"Metrics: {metrics}")
-    
-    print("Evaluation module loaded successfully.")
-    print("Implement the TODO functions and test with the training module.")
+    from pipeline.data_ingestion import load_and_split
+    from pipeline.training import setup_mlflow, train_model
+
+    setup_mlflow()
+    trainset, testset, _ = load_and_split()
+    model, run_id = train_model(trainset, model_type="svd", n_factors=50)
+    print(f"Metrics: {evaluate_model(model, testset, run_id)}")
