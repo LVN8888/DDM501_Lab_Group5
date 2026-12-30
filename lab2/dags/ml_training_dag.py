@@ -99,46 +99,30 @@ def load_data_task(**context):
     return "Data loaded successfully"
 
 
-# =============================================================================
-# TODO 1: Implement preprocess_data_task
-# =============================================================================
 def preprocess_data_task(**context):
     """
     Task 2: Preprocess and validate data.
-    
-    TODO: Implement this function that:
-    1. Retrieves data path from XCom
-    2. Loads the saved trainset and testset
-    3. Runs preprocessing using preprocess_data()
-    4. Pushes preprocessing report via XCom
-    
-    Hints:
-    - Use context['ti'].xcom_pull(key='data_path') to get the path
-    - Load pickle files with pickle.load()
-    - Push results with context['ti'].xcom_push()
+
+    Fails the run if the train or test set does not pass validation, so that no
+    model is trained on bad data.
     """
-    # TODO: Implement this function
-    #
-    # from pipeline.preprocessing import preprocess_data
-    # 
-    # # Get data path from previous task
-    # tmp_dir = context['ti'].xcom_pull(key='data_path')
-    # 
-    # # Load data
-    # with open(f'{tmp_dir}/trainset.pkl', 'rb') as f:
-    #     trainset = pickle.load(f)
-    # with open(f'{tmp_dir}/testset.pkl', 'rb') as f:
-    #     testset = pickle.load(f)
-    # 
-    # # Preprocess
-    # report = preprocess_data(trainset, testset)
-    # 
-    # # Push report
-    # context['ti'].xcom_push(key='preprocess_report', value=report)
-    # 
-    # return "Preprocessing complete"
-    
-    pass  # Remove this and implement
+    from pipeline.preprocessing import preprocess_data
+
+    tmp_dir = context['ti'].xcom_pull(task_ids='load_data', key='data_path')
+    with open(f'{tmp_dir}/trainset.pkl', 'rb') as f:
+        trainset = pickle.load(f)
+    with open(f'{tmp_dir}/testset.pkl', 'rb') as f:
+        testset = pickle.load(f)
+
+    report = preprocess_data(trainset, testset)
+    context['ti'].xcom_push(key='preprocess_report', value=report)
+
+    if not report['preprocessing_successful']:
+        issues = (report['trainset_validation']['issues']
+                  + report['testset_validation']['issues'])
+        raise ValueError(f"Data validation failed: {issues}")
+
+    return "Preprocessing complete"
 
 
 # =============================================================================
