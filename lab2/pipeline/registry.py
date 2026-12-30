@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 # =============================================================================
-# TODO 1: Implement find_best_run function
+# Registration Functions
 # =============================================================================
 def find_best_run(
     experiment_name: str = MLFLOW_EXPERIMENT_NAME,
@@ -31,20 +31,15 @@ def find_best_run(
     ascending: bool = True
 ) -> Dict[str, Any]:
     """
-    Find the best run from an experiment based on a metric.
-    
-    TODO: Implement this function with the following requirements:
-    
-    1. Get the MLflow client
-    2. Get the experiment by name
-    3. Search runs and order by the specified metric
-    4. Return information about the best run
-    
+    Find the best run of an experiment based on a metric.
+
+    Runs that failed or were never evaluated are ignored.
+
     Args:
         experiment_name: Name of the MLflow experiment
         metric: Metric to optimize (default: 'rmse')
         ascending: If True, lower is better (default: True for RMSE)
-        
+
     Returns:
         Dictionary with best run information:
         {
@@ -53,51 +48,40 @@ def find_best_run(
             'params': dict,
             'artifact_uri': str
         }
-        
+
+    Raises:
+        ValueError: If the experiment does not exist or no finished run has
+            the metric
+
     Example:
         best = find_best_run(metric='rmse', ascending=True)
         print(f"Best RMSE: {best['metrics']['rmse']}")
     """
-    # TODO: Implement this function
-    #
-    # Hints:
-    # 1. Create client: client = MlflowClient()
-    # 2. Get experiment: experiment = client.get_experiment_by_name(experiment_name)
-    # 3. Search runs with ordering:
-    #    order = "ASC" if ascending else "DESC"
-    #    runs = client.search_runs(
-    #        experiment_ids=[experiment.experiment_id],
-    #        order_by=[f"metrics.{metric} {order}"],
-    #        max_results=1
-    #    )
-    # 4. Extract info from best_run = runs[0]
-    #
-    # Example structure:
-    # client = MlflowClient()
-    # experiment = client.get_experiment_by_name(experiment_name)
-    # 
-    # if experiment is None:
-    #     raise ValueError(f"Experiment '{experiment_name}' not found")
-    # 
-    # order = "ASC" if ascending else "DESC"
-    # runs = client.search_runs(
-    #     experiment_ids=[experiment.experiment_id],
-    #     order_by=[f"metrics.{metric} {order}"],
-    #     max_results=1
-    # )
-    # 
-    # if not runs:
-    #     raise ValueError(f"No runs found in experiment '{experiment_name}'")
-    # 
-    # best_run = runs[0]
-    # return {
-    #     "run_id": best_run.info.run_id,
-    #     "metrics": best_run.data.metrics,
-    #     "params": best_run.data.params,
-    #     "artifact_uri": best_run.info.artifact_uri,
-    # }
-    
-    pass  # Remove this and implement the function
+    client = MlflowClient()
+    experiment = client.get_experiment_by_name(experiment_name)
+    if experiment is None:
+        raise ValueError(f"Experiment '{experiment_name}' not found")
+
+    order = "ASC" if ascending else "DESC"
+    runs = client.search_runs(
+        experiment_ids=[experiment.experiment_id],
+        filter_string="attributes.status = 'FINISHED'",
+        order_by=[f"metrics.{metric} {order}"],
+        max_results=1
+    )
+    # MLflow sorts runs without the metric last, so the first run tells
+    if not runs or metric not in runs[0].data.metrics:
+        raise ValueError(
+            f"No finished run with metric '{metric}' in experiment '{experiment_name}'"
+        )
+
+    best_run = runs[0]
+    return {
+        "run_id": best_run.info.run_id,
+        "metrics": best_run.data.metrics,
+        "params": best_run.data.params,
+        "artifact_uri": best_run.info.artifact_uri,
+    }
 
 
 # =============================================================================
