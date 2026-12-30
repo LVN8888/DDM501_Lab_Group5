@@ -154,42 +154,28 @@ def train_model_task(**context):
     return f"Model trained. Run ID: {run_id}"
 
 
-# =============================================================================
-# TODO 3: Implement evaluate_model_task
-# =============================================================================
 def evaluate_model_task(**context):
     """
     Task 4: Evaluate the trained model.
-    
-    TODO: Implement this function that:
-    1. Retrieves model and testset from storage
-    2. Retrieves run_id from XCom
-    3. Evaluates using evaluate_model()
-    4. Pushes metrics via XCom
+
+    Logs the metrics and plots to the MLflow run of the training task and pushes
+    the metrics via XCom for the registration decision.
     """
-    # TODO: Implement this function
-    #
-    # from pipeline.evaluation import evaluate_model
-    # 
-    # # Get data path and run_id
-    # tmp_dir = context['ti'].xcom_pull(key='data_path')
-    # run_id = context['ti'].xcom_pull(key='run_id')
-    # 
-    # # Load model and testset
-    # with open(f'{tmp_dir}/model.pkl', 'rb') as f:
-    #     model = pickle.load(f)
-    # with open(f'{tmp_dir}/testset.pkl', 'rb') as f:
-    #     testset = pickle.load(f)
-    # 
-    # # Evaluate
-    # metrics = evaluate_model(model, testset, run_id)
-    # 
-    # # Push metrics
-    # context['ti'].xcom_push(key='metrics', value=metrics)
-    # 
-    # return f"Evaluation complete. RMSE: {metrics['rmse']:.4f}"
-    
-    pass  # Remove this and implement
+    from pipeline.evaluation import evaluate_model
+    from pipeline.training import setup_mlflow
+
+    tmp_dir = context['ti'].xcom_pull(task_ids='load_data', key='data_path')
+    run_id = context['ti'].xcom_pull(task_ids='train_model', key='run_id')
+    with open(f'{tmp_dir}/model.pkl', 'rb') as f:
+        model = pickle.load(f)
+    with open(f'{tmp_dir}/testset.pkl', 'rb') as f:
+        testset = pickle.load(f)
+
+    setup_mlflow()
+    metrics = evaluate_model(model, testset, run_id)
+    context['ti'].xcom_push(key='metrics', value=metrics)
+
+    return f"Evaluation complete. RMSE: {metrics['rmse']:.4f}"
 
 
 def decide_registration(**context):
