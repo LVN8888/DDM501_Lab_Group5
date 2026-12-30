@@ -5,8 +5,6 @@ This module handles:
 - Finding the best model from experiments
 - Registering models to MLflow Model Registry
 - Managing model versions and stages
-
-TODO: Complete the functions marked with TODO.
 """
 
 import logging
@@ -150,9 +148,6 @@ def transition_model_stage(
     logger.info(f"Model {model_name} v{version} is now in {stage}")
 
 
-# =============================================================================
-# TODO 4: Implement register_best_model function (combines all above)
-# =============================================================================
 def register_best_model(
     experiment_name: str = MLFLOW_EXPERIMENT_NAME,
     model_name: str = "movie-rating-model",
@@ -160,21 +155,14 @@ def register_best_model(
     stage: str = "Production"
 ) -> Dict[str, Any]:
     """
-    Find the best model and register it to the Model Registry.
-    
-    TODO: Implement this function that:
-    
-    1. Finds the best run using find_best_run()
-    2. Registers the model using register_model()
-    3. Transitions to the specified stage using transition_model_stage()
-    4. Returns information about the registered model
-    
+    Find the best model of an experiment and register it.
+
     Args:
         experiment_name: Name of the MLflow experiment
         model_name: Name for the registered model
-        metric: Metric to optimize (default: 'rmse')
+        metric: Metric to minimize (default: 'rmse')
         stage: Stage to transition to (default: 'Production')
-        
+
     Returns:
         Dictionary with registration info:
         {
@@ -184,33 +172,27 @@ def register_best_model(
             'stage': str,
             'metrics': dict
         }
-        
+
+    Raises:
+        ValueError: If there is no evaluated run, or the best run has no model
+
     Example:
         result = register_best_model()
         print(f"Registered {result['model_name']} v{result['version']}")
     """
-    # TODO: Implement this function
-    #
-    # Example structure:
-    # # Find best run
-    # best_run = find_best_run(experiment_name, metric, ascending=True)
-    # logger.info(f"Best run: {best_run['run_id']} with {metric}={best_run['metrics'].get(metric)}")
-    # 
-    # # Register model
-    # version = register_model(best_run['run_id'], model_name)
-    # 
-    # # Transition to stage
-    # transition_model_stage(model_name, version, stage)
-    # 
-    # return {
-    #     "run_id": best_run['run_id'],
-    #     "model_name": model_name,
-    #     "version": version,
-    #     "stage": stage,
-    #     "metrics": best_run['metrics']
-    # }
-    
-    pass  # Remove this and implement the function
+    best_run = find_best_run(experiment_name, metric, ascending=True)
+    logger.info(f"Best run: {best_run['run_id']} with {metric}={best_run['metrics'][metric]:.4f}")
+
+    version = register_model(best_run["run_id"], model_name)
+    transition_model_stage(model_name, version, stage)
+
+    return {
+        "run_id": best_run["run_id"],
+        "model_name": model_name,
+        "version": version,
+        "stage": stage,
+        "metrics": best_run["metrics"],
+    }
 
 
 # =============================================================================
@@ -312,15 +294,8 @@ def compare_runs(
 # Main execution for testing
 # =============================================================================
 if __name__ == "__main__":
-    print("Testing Registry Module")
-    print("=" * 50)
-    
-    # Test helper functions
-    print("\nRegistered models:", list_registered_models())
-    
-    # After implementing TODO functions, test:
-    # result = register_best_model()
-    # print(f"Registered: {result}")
-    
-    print("\nRegistry module loaded successfully.")
-    print("Implement TODO functions and test after running experiments.")
+    from pipeline.training import setup_mlflow
+
+    setup_mlflow()
+    print(f"Registered: {register_best_model()}")
+    print(f"All models: {list_registered_models()}")
