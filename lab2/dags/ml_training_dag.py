@@ -8,11 +8,7 @@ This DAG orchestrates the movie rating prediction training pipeline:
 4. Evaluate Model
 5. Register Model (conditional)
 
-TODO: Complete the DAG definition and task functions.
-
-Usage:
-    Copy this file to your Airflow dags/ folder
-    Access Airflow UI at http://localhost:8080
+It runs weekly. A model is registered only if the RMSE of the run is below 1.0.
 """
 
 from datetime import datetime, timedelta
@@ -42,16 +38,6 @@ default_args = {
 # =============================================================================
 # DAG Definition
 # =============================================================================
-# TODO: Complete the DAG definition
-#
-# Requirements:
-# - DAG ID: 'movie_rating_training'
-# - Description: 'ML Training Pipeline for Movie Rating Prediction'
-# - Schedule: Weekly (@weekly) or use cron expression '0 0 * * 0' for every Sunday
-# - Start date: January 1, 2024
-# - Catchup: False (don't run for past dates)
-# - Tags: ['ml', 'training', 'movie-rating']
-
 dag = DAG(
     'movie_rating_training',
     default_args=default_args,
@@ -99,137 +85,83 @@ def load_data_task(**context):
     return "Data loaded successfully"
 
 
-# =============================================================================
-# TODO 1: Implement preprocess_data_task
-# =============================================================================
 def preprocess_data_task(**context):
     """
     Task 2: Preprocess and validate data.
-    
-    TODO: Implement this function that:
-    1. Retrieves data path from XCom
-    2. Loads the saved trainset and testset
-    3. Runs preprocessing using preprocess_data()
-    4. Pushes preprocessing report via XCom
-    
-    Hints:
-    - Use context['ti'].xcom_pull(key='data_path') to get the path
-    - Load pickle files with pickle.load()
-    - Push results with context['ti'].xcom_push()
+
+    Fails the run if the train or test set does not pass validation, so that no
+    model is trained on bad data.
     """
-    # TODO: Implement this function
-    #
-    # from pipeline.preprocessing import preprocess_data
-    # 
-    # # Get data path from previous task
-    # tmp_dir = context['ti'].xcom_pull(key='data_path')
-    # 
-    # # Load data
-    # with open(f'{tmp_dir}/trainset.pkl', 'rb') as f:
-    #     trainset = pickle.load(f)
-    # with open(f'{tmp_dir}/testset.pkl', 'rb') as f:
-    #     testset = pickle.load(f)
-    # 
-    # # Preprocess
-    # report = preprocess_data(trainset, testset)
-    # 
-    # # Push report
-    # context['ti'].xcom_push(key='preprocess_report', value=report)
-    # 
-    # return "Preprocessing complete"
-    
-    pass  # Remove this and implement
+    from pipeline.preprocessing import preprocess_data
+
+    tmp_dir = context['ti'].xcom_pull(task_ids='load_data', key='data_path')
+    with open(f'{tmp_dir}/trainset.pkl', 'rb') as f:
+        trainset = pickle.load(f)
+    with open(f'{tmp_dir}/testset.pkl', 'rb') as f:
+        testset = pickle.load(f)
+
+    report = preprocess_data(trainset, testset)
+    context['ti'].xcom_push(key='preprocess_report', value=report)
+
+    if not report['preprocessing_successful']:
+        issues = (report['trainset_validation']['issues']
+                  + report['testset_validation']['issues'])
+        raise ValueError(f"Data validation failed: {issues}")
+
+    return "Preprocessing complete"
 
 
-# =============================================================================
-# TODO 2: Implement train_model_task
-# =============================================================================
 def train_model_task(**context):
     """
     Task 3: Train the model with MLflow tracking.
-    
-    TODO: Implement this function that:
-    1. Retrieves trainset from temporary storage
-    2. Sets up MLflow
-    3. Trains the model using train_model()
-    4. Pushes run_id via XCom for evaluation task
-    
-    Configuration:
-    - model_type: 'svd'
-    - n_factors: 100
-    - n_epochs: 20
+
+    Trains with the SVD settings in pipeline/config.py, saves the model for the
+    evaluation task and pushes the MLflow run_id via XCom.
     """
-    # TODO: Implement this function
-    #
-    # from pipeline.training import train_model, setup_mlflow
-    # 
-    # # Get data path
-    # tmp_dir = context['ti'].xcom_pull(key='data_path')
-    # 
-    # # Load trainset
-    # with open(f'{tmp_dir}/trainset.pkl', 'rb') as f:
-    #     trainset = pickle.load(f)
-    # 
-    # # Setup MLflow
-    # setup_mlflow()
-    # 
-    # # Train model
-    # model, run_id = train_model(
-    #     trainset,
-    #     model_type='svd',
-    #     run_name=f"airflow_run_{context['ds']}",
-    #     n_factors=100,
-    #     n_epochs=20
-    # )
-    # 
-    # # Save model for evaluation
-    # with open(f'{tmp_dir}/model.pkl', 'wb') as f:
-    #     pickle.dump(model, f)
-    # 
-    # # Push run_id
-    # context['ti'].xcom_push(key='run_id', value=run_id)
-    # 
-    # return f"Model trained. Run ID: {run_id}"
-    
-    pass  # Remove this and implement
+    from pipeline.config import MODEL_CONFIGS
+    from pipeline.training import setup_mlflow, train_model
+
+    tmp_dir = context['ti'].xcom_pull(task_ids='load_data', key='data_path')
+    with open(f'{tmp_dir}/trainset.pkl', 'rb') as f:
+        trainset = pickle.load(f)
+
+    setup_mlflow()
+    model, run_id = train_model(
+        trainset,
+        model_type='svd',
+        run_name=f"airflow_run_{context['ds']}",
+        **MODEL_CONFIGS['svd'],
+    )
+
+    with open(f'{tmp_dir}/model.pkl', 'wb') as f:
+        pickle.dump(model, f)
+    context['ti'].xcom_push(key='run_id', value=run_id)
+
+    return f"Model trained. Run ID: {run_id}"
 
 
-# =============================================================================
-# TODO 3: Implement evaluate_model_task
-# =============================================================================
 def evaluate_model_task(**context):
     """
     Task 4: Evaluate the trained model.
-    
-    TODO: Implement this function that:
-    1. Retrieves model and testset from storage
-    2. Retrieves run_id from XCom
-    3. Evaluates using evaluate_model()
-    4. Pushes metrics via XCom
+
+    Logs the metrics and plots to the MLflow run of the training task and pushes
+    the metrics via XCom for the registration decision.
     """
-    # TODO: Implement this function
-    #
-    # from pipeline.evaluation import evaluate_model
-    # 
-    # # Get data path and run_id
-    # tmp_dir = context['ti'].xcom_pull(key='data_path')
-    # run_id = context['ti'].xcom_pull(key='run_id')
-    # 
-    # # Load model and testset
-    # with open(f'{tmp_dir}/model.pkl', 'rb') as f:
-    #     model = pickle.load(f)
-    # with open(f'{tmp_dir}/testset.pkl', 'rb') as f:
-    #     testset = pickle.load(f)
-    # 
-    # # Evaluate
-    # metrics = evaluate_model(model, testset, run_id)
-    # 
-    # # Push metrics
-    # context['ti'].xcom_push(key='metrics', value=metrics)
-    # 
-    # return f"Evaluation complete. RMSE: {metrics['rmse']:.4f}"
-    
-    pass  # Remove this and implement
+    from pipeline.evaluation import evaluate_model
+    from pipeline.training import setup_mlflow
+
+    tmp_dir = context['ti'].xcom_pull(task_ids='load_data', key='data_path')
+    run_id = context['ti'].xcom_pull(task_ids='train_model', key='run_id')
+    with open(f'{tmp_dir}/model.pkl', 'rb') as f:
+        model = pickle.load(f)
+    with open(f'{tmp_dir}/testset.pkl', 'rb') as f:
+        testset = pickle.load(f)
+
+    setup_mlflow()
+    metrics = evaluate_model(model, testset, run_id)
+    context['ti'].xcom_push(key='metrics', value=metrics)
+
+    return f"Evaluation complete. RMSE: {metrics['rmse']:.4f}"
 
 
 def decide_registration(**context):
@@ -332,19 +264,8 @@ t_cleanup = PythonOperator(
 
 
 # =============================================================================
-# TODO 4: Define Task Dependencies
+# Task Dependencies
 # =============================================================================
-# Define the task execution order using >> operator
-#
-# The flow should be:
-# load_data -> preprocess -> train -> evaluate -> decide -> [register OR skip] -> cleanup
-#
-# Hint:
-# t_load_data >> t_preprocess >> t_train >> t_evaluate >> t_decide
-# t_decide >> [t_register, t_skip]
-# [t_register, t_skip] >> t_cleanup
-
-# TODO: Define the dependencies
 t_load_data >> t_preprocess >> t_train >> t_evaluate >> t_decide
 t_decide >> [t_register, t_skip]
 [t_register, t_skip] >> t_cleanup
